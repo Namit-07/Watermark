@@ -1,0 +1,38 @@
+{
+  "name": "watermark-site",
+  "version": "1.0.0",
+  "description": "Client-side PDF watermarking tool - applies text or image watermarks to every page in the browser",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Namit-07/Watermark.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Namit-07/Watermark/issues"
+  },
+  "homepage": "https://github.com/Namit-07/Watermark#readme",
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.61.0",
+    "motion": "^14.6.0",
+    "next": "^14.2.35",
+    "pdf-lib": "^1.17.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwind-merge": "^3.7.0"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.6.1",
+    "postcss": "^8.5.31",
+    "tailwindcss": "^3.4.17"
+  }
+}
