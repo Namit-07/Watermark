@@ -1,5 +1,6 @@
 'use client';
 
+import JSZip from 'jszip';
 import { useEffect, useRef, useState } from 'react';
 import Hero from './Hero';
 import UploadPanel from './UploadPanel';
@@ -47,6 +48,8 @@ export default function WatermarkStudio() {
   const [printRequest, setPrintRequest] = useState(0);
   const [showWorkspace, setShowWorkspace] = useState(false);
   const [batchResults, setBatchResults] = useState([]);
+  const [batchSources, setBatchSources] = useState([]);
+  const [batchBusy, setBatchBusy] = useState(false);
 
   useEffect(() => {
     if (window.pdfjsLib?.GlobalWorkerOptions) {
@@ -130,6 +133,35 @@ export default function WatermarkStudio() {
     if (sourceRef.current) scheduleGenerate();
   }, [settings, image]);
 
+  useEffect(() => {
+    let cancelled = false;
+    if (!batchSources.length) {
+      setBatchResults([]);
+      setBatchBusy(false);
+      return () => { cancelled = true; };
+    }
+
+    setBatchBusy(true);
+    const watermarkSettings = {
+      ...settings,
+      opacity: settings.opacity / 100,
+      imageBytes: imageRef.current?.bytes,
+      imageType: imageRef.current?.type,
+    };
+    Promise.all(batchSources.map(async (source) => {
+      const result = await window.WatermarkEngine.applyWatermark(source.sourceBytes, watermarkSettings);
+      return { ...source, bytes: result.bytes, pages: result.pageCount, size: formatBytes(result.bytes.length) };
+    })).then((results) => {
+      if (!cancelled) setBatchResults(results);
+    }).catch((caught) => {
+      if (!cancelled) setError(caught?.message || String(caught));
+    }).finally(() => {
+      if (!cancelled) setBatchBusy(false);
+    });
+
+    return () => { cancelled = true; };
+  }, [batchSources, settings, image]);
+
   async function handleFile(selected) {
     if (!selected) return;
     if (!/\.pdf$/i.test(selected.name) && selected.type !== 'application/pdf') {
@@ -154,9 +186,11 @@ export default function WatermarkStudio() {
       id: `${selected.name}-${Date.now()}-${Math.random()}`,
       name: selected.name,
       bytes: result.bytes,
+      sourceBytes: bytes,
       pages: result.pageCount,
       size: formatBytes(result.bytes.length),
     };
+    setBatchSources((current) => [...current, batchResult]);
     setBatchResults((current) => [...current, batchResult]);
     if (!sourceRef.current) {
       sourceRef.current = bytes;
@@ -230,13 +264,33 @@ export default function WatermarkStudio() {
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
+  async function downloadBatchZip() {
+    if (batchBusy || batchResults.length < 2) return;
+    const zip = new JSZip();
+    const usedNames = new Map();
+    for (const result of batchResults) {
+      const baseName = `${result.name.replace(/\.pdf$/i, '') || 'document'}-watermarked.pdf`;
+      const duplicateCount = usedNames.get(baseName) || 0;
+      usedNames.set(baseName, duplicateCount + 1);
+      const fileName = duplicateCount ? `${baseName.replace(/\.pdf$/i, '')}-${duplicateCount + 1}.pdf` : baseName;
+      zip.file(fileName, result.bytes);
+    }
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'watermarked-pdfs.zip';
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
   return <>
     {!showWorkspace && <Hero onStart={() => setShowWorkspace(true)} />}
     {showWorkspace && <>
       <header className="site-header"><div className="brand"><span className="brand-icon" aria-hidden="true">🖋️</span><div className="brand-text"><h1>Watermark <em>Studio</em></h1><p>Stamp every page of your PDF — privately, right in your browser.</p></div></div></header>
       <main id="app" className="layout">
         <section className="column"><UploadPanel file={file} onFile={handleFile} /><SettingsPanel settings={settings} image={image} onChange={setSettings} onImage={handleImage} onClearImage={() => { imageRef.current = null; setImage(null); }} /></section>
-        <section className="column"><PreviewPanel originalCanvasRef={originalCanvasRef} watermarkedCanvasRef={watermarkedCanvasRef} file={file} status={status} error={error} resultSize={resultBytes ? formatBytes(resultBytes.length) : ''} canUseResult={Boolean(resultBytes) && !busy} batchResults={batchResults} onDownloadResult={downloadResult} printRequest={printRequest} onRequestPrint={() => setPrintRequest((value) => value + 1)} onPrintFinished={print} onPrinted={finishPrint} /></section>
+        <section className="column"><PreviewPanel originalCanvasRef={originalCanvasRef} watermarkedCanvasRef={watermarkedCanvasRef} file={file} status={status} error={error} resultSize={resultBytes ? formatBytes(resultBytes.length) : ''} canUseResult={Boolean(resultBytes) && !busy} batchCount={batchSources.length} batchBusy={batchBusy} batchResults={batchResults} onDownloadBatch={downloadBatchZip} onDownloadResult={downloadResult} printRequest={printRequest} onRequestPrint={() => setPrintRequest((value) => value + 1)} onPrintFinished={print} onPrinted={finishPrint} /></section>
       </main>
     </>}
     {busy && <div className="busy" aria-live="polite"><div className="spinner" /></div>}

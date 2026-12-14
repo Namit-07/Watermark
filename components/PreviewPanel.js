@@ -8,14 +8,17 @@ export default function PreviewPanel({
   error,
   resultSize,
   canUseResult,
+  batchCount,
+  batchBusy,
   batchResults,
+  onDownloadBatch,
   onDownloadResult,
   printRequest,
   onRequestPrint,
   onPrintFinished,
   onPrinted,
 }) {
-  const isBatch = batchResults.length > 1;
+  const isBatch = batchCount > 1;
 
   return <div className="card result-card">
     <div className="card-head"><h2><span className="step">3</span> Preview &amp; download</h2><span className={`badge ${error ? 'badge-warn' : ''}`}>{status}</span></div>
@@ -29,10 +32,13 @@ export default function PreviewPanel({
       <span className="muted">{resultSize}</span>
     </div>}
     {isBatch && <div className="batch-results batch-only">
+      <button type="button" className="btn primary" disabled={batchBusy || batchResults.length !== batchCount} onClick={onDownloadBatch}>
+        {batchBusy ? 'Updating PDFs…' : 'Download all as ZIP'}
+      </button>
       {batchResults.map((result) => <div className="batch-result" key={result.id}>
         <span className="file-name" title={result.name}>{result.name}</span>
         <span className="file-meta">{result.pages} page{result.pages === 1 ? '' : 's'} · {result.size}</span>
-        <button type="button" className="link-btn" onClick={() => onDownloadResult(result)}>Download</button>
+        <button type="button" className="link-btn" disabled={batchBusy} onClick={() => onDownloadResult(result)}>Download</button>
       </div>)}
     </div>}
     {!isBatch && <div className="kokonut-printer-wrap">
